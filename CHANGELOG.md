@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0](https://github.com/tftio/planner/compare/v0.5.5...v0.6.0) - 2026-11-29
+
+### Added
+
+- [**breaking**] reject v2 content a rewrite would drop; add planner fmt ([#13](https://github.com/tftio/planner/pull/13))
+
 ## [0.5.5](https://github.com/tftio/planner/compare/v0.5.4...v0.5.5) - 2026-11-23
 
 ### Other
