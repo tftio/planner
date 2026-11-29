@@ -23,16 +23,17 @@ const MANIFEST: &str = include_str!("fixtures/format/manifest.toml");
 const SPEC: &str = include_str!("../resources/PLAN_SPEC.md");
 const V2_HEADING: &str = "# Planning Document Format v2";
 
-/// The five lists `PLAN_SPEC.md`'s v2 section marks as enforced. Every statement
+/// The six lists `PLAN_SPEC.md`'s v2 section marks as enforced. Every statement
 /// in them must be claimed by exactly one rule; that bijection is what makes
 /// "the count of v2 rules matches the count of rules with fixtures" checkable
 /// rather than asserted.
-const ENFORCED_LIST_INTROS: [&str; 5] = [
+const ENFORCED_LIST_INTROS: [&str; 6] = [
     "Frontmatter rules (enforced):",
     "Required in this order:",
     "Required, presence only, in any position after the ADR block:",
     "Per-task field rules (enforced):",
     "DAG rules (enforced), unchanged from v1:",
+    "Completeness rules (enforced):",
 ];
 
 #[derive(Deserialize)]
@@ -92,7 +93,7 @@ fn is_list_item(line: &str) -> bool {
     digits.len() < line.len() && digits.starts_with(". ")
 }
 
-/// Extract the list items of the five enforced lists, in document order.
+/// Extract the list items of the six enforced lists, in document order.
 fn enforced_statements(section: &str) -> Vec<&str> {
     let mut statements = Vec::new();
     let mut collecting = false;

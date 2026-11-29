@@ -8,10 +8,10 @@ use tftio_lib::project::{NormalizedRemote, Slug, normalize_remote};
 
 use crate::diagnostic::{Diagnostic, DiagnosticCode, SourceLocation, SourceSpan};
 use crate::model::{
-    Adr, BugMetadata, Criticality, Evaluator, ExecutionMetadata, FormatVersion, HiddenCriterion,
-    HiddenEvidenceRecord, HiddenVerdictJudgment, IdentifierError, OperatorPlan, OperatorTask,
-    PlanId, PlanMetadata, PlanMode, PlanStatus, ProjectIdentity, Severity, SourceMetadata,
-    SourceType, TaskFiles, TaskGraphStatus, TaskId, TaskStatus,
+    Adr, AgentProvenance, BugMetadata, Criticality, Evaluator, ExecutionMetadata, FormatVersion,
+    HiddenCriterion, HiddenEvidenceRecord, HiddenVerdictJudgment, IdentifierError, OperatorPlan,
+    OperatorTask, PlanId, PlanMetadata, PlanMode, PlanStatus, ProjectIdentity, Severity,
+    SourceMetadata, SourceType, TaskFiles, TaskGraphStatus, TaskId, TaskStatus,
 };
 use crate::yaml::{self, EncodeError, Value as YamlValue};
 
@@ -77,12 +77,17 @@ impl ParseError {
 /// Failure to render adapter-owned YAML DTOs.
 pub type RenderError = EncodeError;
 
+/// One ATX heading outside fenced code, with body-relative byte offsets.
 #[derive(Debug, Clone)]
-struct Heading {
-    level: u8,
-    text: String,
-    content_start: usize,
-    section_start: usize,
+pub(crate) struct Heading {
+    /// Heading depth, 1 to 6.
+    pub(crate) level: u8,
+    /// Heading text after the markers, trimmed.
+    pub(crate) text: String,
+    /// Offset of the first byte after the heading line.
+    pub(crate) content_start: usize,
+    /// Offset of the heading line itself.
+    pub(crate) section_start: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +119,14 @@ struct RawFrontmatter {
     /// author to fill in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     project: Option<RawProjectIdentity>,
+    /// The agent-generated marker, v2 only. Like `project`, a v1 document
+    /// that carries these keys has them parsed and then ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_generated: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -376,6 +389,7 @@ fn parse_adr(
             3,
             "discussion summary",
         )?,
+        additional_source_material: additional_source_material(body, headings),
         context: required_section(source, body, body_start, headings, 2, "context")?,
         constraints: required_section(source, body, body_start, headings, 2, "constraints")?,
         non_goals: required_section(source, body, body_start, headings, 2, "non-goals")?,
@@ -390,6 +404,36 @@ fn parse_adr(
         )?,
         consequences: required_section(source, body, body_start, headings, 2, "consequences")?,
     })
+}
+
+/// Source Material subsections after `### Discussion Summary`, verbatim from
+/// the first such heading to the end of Source Material.
+fn additional_source_material(body: &str, headings: &[Heading]) -> Option<String> {
+    let material = headings
+        .iter()
+        .position(|heading| heading_matches(heading, 2, "source material"))?;
+    let end = section_end(headings, material, body.len());
+    let summary = headings
+        .iter()
+        .enumerate()
+        .skip(material.saturating_add(1))
+        .take_while(|(_, heading)| heading.section_start < end)
+        .find(|(_, heading)| heading_matches(heading, 3, "discussion summary"))?
+        .0;
+    let start = section_end(headings, summary, body.len());
+    let text = body.get(start..end.max(start))?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Offset where the section opened by `headings[index]` ends: the next heading
+/// at the same or a higher level, or the end of the body.
+pub(crate) fn section_end(headings: &[Heading], index: usize, body_len: usize) -> usize {
+    let level = headings.get(index).map_or(0, |heading| heading.level);
+    headings
+        .iter()
+        .skip(index.saturating_add(1))
+        .find(|candidate| candidate.level <= level)
+        .map_or(body_len, |candidate| candidate.section_start)
 }
 
 fn parse_tasks(source: &str, version: FormatVersion) -> Result<Vec<OperatorTask>, ParseError> {
@@ -450,6 +494,10 @@ pub fn render_markdown(plan: &OperatorPlan) -> Result<String, RenderError> {
         "Discussion Summary",
         &plan.adr.discussion_summary,
     );
+    if let Some(extra) = &plan.adr.additional_source_material {
+        output.push_str(extra.trim());
+        output.push_str("\n\n");
+    }
     render_section(&mut output, 2, "Context", &plan.adr.context);
     render_section(&mut output, 2, "Constraints", &plan.adr.constraints);
     render_section(&mut output, 2, "Non-Goals", &plan.adr.non_goals);
@@ -475,12 +523,45 @@ pub fn render_markdown(plan: &OperatorPlan) -> Result<String, RenderError> {
     output.push_str(TASK_GRAPH_END);
     output.push_str("\n\n# Task Details\n\n");
     for task in &plan.tasks {
-        render_task_details(&mut output, task);
+        output.push_str(&task_details_markdown(task));
     }
     if let Some(protocol) = &plan.execution_protocol {
         render_section(&mut output, 1, "Execution Protocol", protocol);
     }
     Ok(output)
+}
+
+/// Byte range of the frontmatter YAML, from after the opening delimiter to
+/// the closing delimiter, and the offset where the body begins.
+pub(crate) fn frontmatter_bounds(source: &str) -> Option<(usize, usize, usize)> {
+    let after_open = source.strip_prefix(FRONTMATTER_DELIMITER)?;
+    let end = after_open.find("\n---\n")?;
+    let start = FRONTMATTER_DELIMITER.len();
+    let yaml_end = start.saturating_add(end).saturating_add(1);
+    Some((
+        start,
+        yaml_end,
+        yaml_end.saturating_add(FRONTMATTER_DELIMITER.len()),
+    ))
+}
+
+/// The task-graph YAML text and its byte offset in the source.
+pub(crate) fn task_graph_yaml(source: &str) -> Option<(&str, usize)> {
+    extract_task_graph(source)
+        .ok()
+        .map(|slice| (slice.text, slice.offset))
+}
+
+/// Byte range from the task-graph begin marker through the end marker.
+pub(crate) fn task_graph_marker_range(source: &str) -> Option<(usize, usize)> {
+    let begin = source.find(TASK_GRAPH_BEGIN)?;
+    let end = source.get(begin..)?.find(TASK_GRAPH_END)?;
+    Some((
+        begin,
+        begin
+            .saturating_add(end)
+            .saturating_add(TASK_GRAPH_END.len()),
+    ))
 }
 
 struct YamlSlice<'a> {
@@ -526,7 +607,7 @@ fn extract_task_graph(source: &str) -> Result<YamlSlice<'_>, ParseError> {
     })
 }
 
-fn parse_headings(body: &str) -> Vec<Heading> {
+pub(crate) fn parse_headings(body: &str) -> Vec<Heading> {
     let mut headings = Vec::new();
     let mut in_fence = false;
     let mut offset = 0_usize;
@@ -561,7 +642,7 @@ fn parse_heading(line: &str) -> Option<(u8, &str)> {
     u8::try_from(count).ok().map(|level| (level, text))
 }
 
-fn heading_matches(heading: &Heading, level: u8, name: &str) -> bool {
+pub(crate) fn heading_matches(heading: &Heading, level: u8, name: &str) -> bool {
     if heading.level != level {
         return false;
     }
@@ -639,9 +720,12 @@ fn convert_metadata(raw: RawFrontmatter, source: &str) -> Result<PlanMetadata, P
     // has it parsed above (so an unrelated malformed shape elsewhere in the
     // document is still reported precisely) and then ignored here, exactly as
     // any other unmodeled v1 key is today.
-    let project = match format_version {
-        FormatVersion::V1 { .. } => None,
-        FormatVersion::V2 => convert_project(raw.project, source)?,
+    let (project, agent) = match format_version {
+        FormatVersion::V1 { .. } => (None, None),
+        FormatVersion::V2 => (
+            convert_project(raw.project, source)?,
+            convert_agent(raw.agent_generated, raw.agent_model, raw.agent_date),
+        ),
     };
     Ok(PlanMetadata {
         format_version,
@@ -673,6 +757,21 @@ fn convert_metadata(raw: RawFrontmatter, source: &str) -> Result<PlanMetadata, P
             task_graph_status: parse_graph_status(source, &raw.execution.task_graph_status)?,
         },
         project,
+        agent,
+    })
+}
+
+/// The agent marker when all three keys are present. A partial marker
+/// converts to `None`; the validator reports it, so no write follows.
+fn convert_agent(
+    generated: Option<bool>,
+    model: Option<String>,
+    date: Option<String>,
+) -> Option<AgentProvenance> {
+    Some(AgentProvenance {
+        generated: generated?,
+        model: model?,
+        date: date?,
     })
 }
 
@@ -1128,6 +1227,13 @@ fn raw_frontmatter(plan: &OperatorPlan) -> RawFrontmatter {
                     remote: project.remote.as_ref().map(ToString::to_string),
                 }),
         },
+        agent_generated: plan.metadata.agent.as_ref().map(|agent| agent.generated),
+        agent_model: plan
+            .metadata
+            .agent
+            .as_ref()
+            .map(|agent| agent.model.clone()),
+        agent_date: plan.metadata.agent.as_ref().map(|agent| agent.date.clone()),
     }
 }
 
@@ -1232,6 +1338,14 @@ fn render_section(output: &mut String, level: u8, title: &str, body: &str) {
     output.push_str("\n\n");
 }
 
+/// The `## <id> — <title>` section `# Task Details` holds for `task`: a view
+/// of the task graph entry, regenerated on every write.
+pub(crate) fn task_details_markdown(task: &OperatorTask) -> String {
+    let mut output = String::new();
+    render_task_details(&mut output, task);
+    output
+}
+
 fn render_task_details(output: &mut String, task: &OperatorTask) {
     let _ = writeln!(output, "## {} — {}\n", task.id, task.title);
     let _ = writeln!(output, "Status: `{}`\n", task_status_name(task.status));
@@ -1255,6 +1369,9 @@ fn render_task_details(output: &mut String, task: &OperatorTask) {
         let _ = writeln!(output, "Blocks: {blocks}\n");
     }
     render_section(output, 3, "Description", &task.description);
+    if !task.work_items.is_empty() {
+        render_list_section(output, "Work Items", &task.work_items);
+    }
     render_list_section(output, "Invariants", &task.invariants);
     render_list_section(output, "Acceptance Checks", &task.acceptance_checks);
     render_section(

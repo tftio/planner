@@ -66,6 +66,17 @@ enum Command {
         #[arg(long)]
         project: Option<String>,
     },
+    /// Rewrite a v2 plan in canonical form, regenerating Task Details.
+    Fmt {
+        /// Exact plan path.
+        path: PathBuf,
+        /// Preview the exact replacement without modifying the plan.
+        #[arg(long)]
+        dry_run: bool,
+        /// Change-report representation.
+        #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
+        format: OutputFormat,
+    },
     /// Apply a task lifecycle transition.
     Task {
         #[command(subcommand)]
@@ -287,6 +298,11 @@ fn main() -> anyhow::Result<ExitCode> {
             command: ResourceCommand::Show,
         } => show_resource(tftio_planner::resources::PLAN_TEMPLATE),
         Command::Init { path, project } => initialize(&path, project.as_deref()),
+        Command::Fmt {
+            path,
+            dry_run,
+            format,
+        } => format_path(&path, dry_run, format),
         Command::Task { command } => execute_task_command(command),
         Command::Plan { command } => execute_plan_command(command),
         Command::Guidance { command } => execute_entry_command(command, EntryKind::Guidance),
@@ -518,6 +534,21 @@ fn execute_mutation(
         tftio_planner::apply_prepared(path, &prepared)?;
     }
     render_change_report(path, &prepared, options)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn format_path(path: &Path, dry_run: bool, format: OutputFormat) -> anyhow::Result<ExitCode> {
+    let source = std::fs::read_to_string(path)?;
+    let prepared = tftio_planner::prepare_markdown_format(&source)?;
+    if !dry_run && prepared.original() != prepared.replacement() {
+        tftio_planner::apply_prepared(path, &prepared)?;
+    }
+    let options = MutationOptions {
+        dry_run,
+        format,
+        date: None,
+    };
+    render_change_report(path, &prepared, &options)?;
     Ok(ExitCode::SUCCESS)
 }
 

@@ -270,8 +270,13 @@ Depends on: none
 
 ### Description
 
-Introduce a bounded per-process cache keyed by token hash in front of `resolve_session`,
-with no invalidation path yet.
+Introduce a bounded per-process cache keyed by token hash in front of resolve_session, with no invalidation path yet. The cache is inert until T002 wires revocation to it, so this task can land without changing revocation behaviour.
+
+### Work Items
+
+- Add the cache type with a fixed capacity and a per-entry expiry.
+- Call it from resolve_session on the read path, falling back to the query.
+- Emit hit, miss, and eviction counters.
 
 ### Invariants
 
@@ -285,8 +290,7 @@ with no invalidation path yet.
 
 ### Completion Evidence
 
-Done 2026-08-06 in commit 4f2a1c8. See the task's `completion_evidence` in the graph for
-the capacity, the measured footprint, and the two tests.
+Done 2026-08-06 in commit 4f2a1c8, "feat(auth): cache resolved sessions". Files actually touched: gateway/src/auth/cache.rs (new, the bounded map), gateway/src/auth/session.rs:88 (the resolve_session read path), gateway/src/metrics.rs:41 (the three counters), and gateway/tests/session_cache.rs (new). gateway/src/auth/mod.rs was read but not changed. Capacity is 50,000 entries, measured at 6.1MB full. cargo test passes, 214 tests. The bound test fills to 60,000 and asserts len() == 50,000; the equivalence test asserts the cached and uncached paths return the same row for 100 generated sessions. Keyed by token hash per D001.
 
 ## T002 — Invalidate on revocation through the configuration pub/sub channel
 
@@ -296,8 +300,13 @@ Depends on: T001
 
 ### Description
 
-Publish the revoked token hash on the existing pub/sub channel and drop the matching
-cache entry in every process on receipt.
+Publish the revoked token hash on the existing pub/sub channel and drop the matching cache entry in every process on receipt. The database write happens before the publish, so a dropped message degrades to staleness bounded by the 60-second ceiling rather than to a revoked session being served indefinitely.
+
+### Work Items
+
+- Resolve the session id to its token hash in the revocation handler.
+- Write the revocation to the database, then publish the hash.
+- Drop the entry on receipt in every subscriber.
 
 ### Invariants
 
@@ -311,7 +320,7 @@ cache entry in every process on receipt.
 
 ### Completion Evidence
 
-Agents update this when the task is complete.
+Pending.
 
 ## T003 — Prove revocation under a partitioned pub/sub channel
 
@@ -321,8 +330,13 @@ Depends on: T002
 
 ### Description
 
-Exercise the failure the constraints are written against: a process that never receives
-the revocation message.
+Exercise the failure the constraints are written against: a process that never receives the revocation message. The check is that the staleness ceiling holds, not that the message arrives.
+
+### Work Items
+
+- Partition one subscriber and revoke a session it has cached.
+- Assert the partitioned process stops serving the session within 60 seconds.
+- Record the observed worst-case staleness.
 
 ### Invariants
 
@@ -335,7 +349,7 @@ the revocation message.
 
 ### Completion Evidence
 
-Agents update this when the task is complete.
+Pending.
 
 # Execution Protocol
 

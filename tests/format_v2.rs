@@ -8,8 +8,9 @@ use tftio_lib::project::Slug;
 use tftio_planner::inspect::{operator_json, operator_summary, worker_json, worker_summary};
 use tftio_planner::model::{FormatVersion, ProjectIdentity, TaskId, WorkerPlan};
 use tftio_planner::{
-    Mutation, MutationRequest, TaskAction, parse_markdown, prepare_markdown_mutation,
-    project_worker_markdown, render_markdown, validate_markdown,
+    DiagnosticCode, Mutation, MutationError, MutationRequest, TaskAction, parse_markdown,
+    prepare_markdown_format, prepare_markdown_mutation, project_worker_markdown, render_markdown,
+    validate_markdown,
 };
 
 const V2: &str = include_str!("fixtures/valid-v2.md");
@@ -271,6 +272,141 @@ fn v1_keeps_its_mode_and_no_other_version_is_recognised() -> Result<(), Box<dyn 
     assert!(
         error_message(&V1.replacen("plan_format_version: 1", "plan_format_version: 3", 1))
             .contains("plan_format_version must be 1 or 2")
+    );
+    Ok(())
+}
+
+/// The v2 fixture with the content a rewrite used to drop: the agent marker
+/// and a further Source Material subsection.
+fn v2_with_unmodelled_content() -> String {
+    V2.replacen(
+        "  task_graph_status: ready\n",
+        "  task_graph_status: ready\nagent_generated: true\nagent_model: claude-opus-5-5\nagent_date: 2026-09-10\n",
+        1,
+    )
+    .replacen(
+        "## Context\n",
+        "### Repository evidence\n\nFiles read while authoring.\n\n## Context\n",
+        1,
+    )
+}
+
+#[test]
+fn a_v2_mutation_keeps_the_agent_marker_and_further_source_material()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = v2_with_unmodelled_content();
+    assert!(validate_markdown(&source)?.is_valid());
+    let plan = parse_markdown(&source)?;
+    let agent = plan
+        .metadata
+        .agent
+        .clone()
+        .ok_or("agent marker was not parsed")?;
+    assert!(agent.generated);
+    assert_eq!(agent.model, "claude-opus-5-5");
+    assert_eq!(agent.date, "2026-09-10");
+    assert_eq!(
+        plan.adr.additional_source_material.as_deref(),
+        Some("### Repository evidence\n\nFiles read while authoring.")
+    );
+
+    let prepared = prepare_markdown_mutation(
+        &source,
+        &MutationRequest {
+            date: "2026-09-11".to_owned(),
+            mutation: Mutation::Task {
+                task_id: TaskId::parse("T001")?,
+                action: TaskAction::Ready,
+            },
+        },
+    )?;
+    let replacement = prepared.replacement();
+    assert!(validate_markdown(replacement)?.is_valid());
+    for kept in [
+        "agent_generated: true\n",
+        "agent_model: claude-opus-5-5\n",
+        "agent_date: 2026-09-10\n",
+        "### Repository evidence\n\nFiles read while authoring.\n",
+        "### Work Items\n\n- Read the frontmatter under the v2 rule set.\n",
+    ] {
+        assert!(replacement.contains(kept), "the rewrite dropped {kept:?}");
+    }
+    let reparsed = parse_markdown(replacement)?;
+    assert_eq!(reparsed.metadata.agent, plan.metadata.agent);
+    assert_eq!(reparsed.adr, plan.adr);
+    Ok(())
+}
+
+#[test]
+fn a_v1_plan_carrying_agent_keys_does_not_model_them() -> Result<(), Box<dyn std::error::Error>> {
+    let source = V1.replacen(
+        "owner: ",
+        "agent_generated: true\nagent_model: m\nagent_date: 2026-09-10\nowner: ",
+        1,
+    );
+    assert!(parse_markdown(&source)?.metadata.agent.is_none());
+    Ok(())
+}
+
+#[test]
+fn fmt_regenerates_stale_task_details_and_is_idempotent() -> Result<(), Box<dyn std::error::Error>>
+{
+    let stale = V2.replacen(
+        "\nParse representative v2 input.\n\n### Work Items",
+        "\nParse representative v2 input, by hand.\n\n### Work Items",
+        1,
+    );
+    let report = validate_markdown(&stale)?;
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code == DiagnosticCode::StaleTaskDetails)
+    );
+    assert!(matches!(
+        prepare_markdown_mutation(
+            &stale,
+            &MutationRequest {
+                date: "2026-09-11".to_owned(),
+                mutation: Mutation::Task {
+                    task_id: TaskId::parse("T001")?,
+                    action: TaskAction::Ready,
+                },
+            },
+        ),
+        Err(MutationError::InvalidSource { .. })
+    ));
+
+    let formatted = prepare_markdown_format(&stale)?;
+    assert_eq!(formatted.summary(), "formatted");
+    assert!(validate_markdown(formatted.replacement())?.is_valid());
+    assert_eq!(
+        parse_markdown(formatted.replacement())?,
+        parse_markdown(&stale)?
+    );
+
+    let again = prepare_markdown_format(formatted.replacement())?;
+    assert_eq!(again.summary(), "already canonical");
+    assert_eq!(again.replacement(), formatted.replacement());
+    Ok(())
+}
+
+#[test]
+fn fmt_refuses_v1_and_content_a_rewrite_would_drop() -> Result<(), Box<dyn std::error::Error>> {
+    assert!(matches!(
+        prepare_markdown_format(V1),
+        Err(MutationError::FormatUnsupported)
+    ));
+    let unknown = V2.replacen("status: approved\n", "status: approved\nnote: keep me\n", 1);
+    let Err(MutationError::InvalidSource { diagnostics }) = prepare_markdown_format(&unknown)
+    else {
+        return Err("fmt accepted an unknown frontmatter key".into());
+    };
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code == DiagnosticCode::UnknownField)
     );
     Ok(())
 }

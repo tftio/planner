@@ -399,6 +399,57 @@ fn dry_run_and_abandon_commands_cover_nonwriting_and_terminal_paths()
     Ok(())
 }
 
+#[test]
+fn fmt_previews_then_regenerates_stale_task_details() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("planner-cli-{}-fmt", std::process::id()));
+    std::fs::create_dir_all(&directory)?;
+    let path = directory.join("2026-09-10-fmt.md");
+    let stale = include_str!("fixtures/valid-v2.md").replacen(
+        "\nParse representative v2 input.\n\n### Work Items",
+        "\nParse representative v2 input, by hand.\n\n### Work Items",
+        1,
+    );
+    std::fs::write(&path, &stale)?;
+
+    let preview = Command::cargo_bin("planner")?
+        .arg("fmt")
+        .arg(&path)
+        .arg("--dry-run")
+        .assert()
+        .success();
+    let diff = String::from_utf8(preview.get_output().stdout.clone())?;
+    assert!(diff.contains("+Parse representative v2 input.\n"));
+    assert_eq!(std::fs::read_to_string(&path)?, stale);
+
+    let applied = Command::cargo_bin("planner")?
+        .arg("fmt")
+        .arg(&path)
+        .assert()
+        .success();
+    assert!(String::from_utf8(applied.get_output().stdout.clone())?.ends_with(": formatted\n"));
+    let formatted = std::fs::read_to_string(&path)?;
+    assert_ne!(formatted, stale);
+    Command::cargo_bin("planner")?
+        .arg("validate")
+        .arg(&path)
+        .assert()
+        .success();
+
+    let unchanged = Command::cargo_bin("planner")?
+        .args(["fmt", "--format", "json"])
+        .arg(&path)
+        .assert()
+        .success();
+    assert!(
+        String::from_utf8(unchanged.get_output().stdout.clone())?.contains("\"changed\": false")
+    );
+    assert_eq!(std::fs::read_to_string(&path)?, formatted);
+    std::fs::remove_dir_all(&directory)?;
+    Ok(())
+}
+
 fn mutation_fixture(label: &str) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target")

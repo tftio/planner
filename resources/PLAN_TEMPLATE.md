@@ -20,8 +20,6 @@ execution:
   requires_operator_approval_before_implementation: true
   requires_plan_updates_during_execution: true
   task_graph_status: draft  # draft | ready | executing | complete
-# Optional fleet project mapping; { slug, remote } — see PLAN_SPEC.md. Filled by
-# `planner init --project <slug>`.
 project: null
 ---
 
@@ -132,6 +130,10 @@ Depends on: none
 ### Description
 
 <Repeat and expand the task description in prose.>
+
+### Work Items
+
+- <Specific unit of work.>
 
 ### Invariants
 
