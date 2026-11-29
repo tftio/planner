@@ -131,6 +131,10 @@ Depends on: none
 
 Parse representative v2 input.
 
+### Work Items
+
+- Read the frontmatter under the v2 rule set.
+
 ### Invariants
 
 - Source bytes remain unchanged.
@@ -152,6 +156,10 @@ Depends on: T001
 ### Description
 
 Compute blocks from depends_on rather than reading it.
+
+### Work Items
+
+- Invert depends_on across the graph.
 
 ### Invariants
 

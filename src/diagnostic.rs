@@ -39,6 +39,11 @@ pub enum DiagnosticCode {
     DuplicatedStateMismatch,
     /// A v2 `project` mapping's `slug` or `remote` is malformed.
     InvalidProject,
+    /// A v2 frontmatter or task-graph key the format does not define.
+    UnknownField,
+    /// A v2 Task Details section differs from the view its task graph entry
+    /// projects; `planner fmt` regenerates it.
+    StaleTaskDetails,
 }
 
 impl DiagnosticCode {
@@ -64,6 +69,8 @@ impl DiagnosticCode {
             Self::InvalidFilename => "V010",
             Self::DuplicatedStateMismatch => "V011",
             Self::InvalidProject => "V012",
+            Self::UnknownField => "V013",
+            Self::StaleTaskDetails => "V014",
         }
     }
 }
@@ -192,6 +199,8 @@ mod tests {
             (DiagnosticCode::InvalidFilename, "V010"),
             (DiagnosticCode::DuplicatedStateMismatch, "V011"),
             (DiagnosticCode::InvalidProject, "V012"),
+            (DiagnosticCode::UnknownField, "V013"),
+            (DiagnosticCode::StaleTaskDetails, "V014"),
         ];
         for (code, expected) in codes {
             assert_eq!(code.as_str(), expected);

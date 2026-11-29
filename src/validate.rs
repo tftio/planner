@@ -15,6 +15,7 @@ use std::path::Path;
 use crate::diagnostic::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
 use crate::markdown::{ParseError, parse_markdown};
 use crate::model::{Evaluator, FormatVersion, OperatorPlan, OperatorTask, TaskId, TaskStatus};
+use crate::strict::completeness_diagnostics;
 
 /// The diagnostics produced by one validation operation.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
@@ -62,6 +63,11 @@ pub fn validate_markdown(source: &str) -> Result<ValidationReport, ParseError> {
     let plan = parse_markdown(source)?;
     let mut report = validate_plan(&plan);
     validate_markdown_structure(source, &plan, &mut report);
+    if plan.metadata.format_version == FormatVersion::V2 {
+        report
+            .diagnostics
+            .extend(completeness_diagnostics(source, &plan));
+    }
     Ok(report)
 }
 
@@ -118,6 +124,15 @@ fn validate_metadata(plan: &OperatorPlan, report: &mut ValidationReport) {
             report.error(
                 DiagnosticCode::InvalidDate,
                 format!("frontmatter {name} must be a YYYY-MM-DD date"),
+            );
+        }
+    }
+    if let Some(agent) = &plan.metadata.agent {
+        required_text(report, "frontmatter agent_model", &agent.model);
+        if !date_shaped(&agent.date) {
+            report.error(
+                DiagnosticCode::InvalidDate,
+                "frontmatter agent_date must be a YYYY-MM-DD date",
             );
         }
     }

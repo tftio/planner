@@ -311,6 +311,23 @@ pub struct PlanMetadata {
     /// dropped by the first mutation, exactly as any other unmodeled v1 key
     /// is today.
     pub project: Option<ProjectIdentity>,
+    /// The agent-generated marker, v2 only: which model drafted the plan and
+    /// when. `None` for every v1 plan and for a v2 plan that declares none.
+    pub agent: Option<AgentProvenance>,
+}
+
+/// The agent-generated marker a v2 plan carries in its frontmatter as
+/// `agent_generated`, `agent_model` and `agent_date`. The three keys travel
+/// together, so the model holds all of them or none.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct AgentProvenance {
+    /// Whether the prose is agent-generated. Clearing the marker is the
+    /// operator's act; the value is recorded as written.
+    pub generated: bool,
+    /// The model or models that drafted the plan, as free text.
+    pub model: String,
+    /// The date of the latest agent revision, `YYYY-MM-DD`.
+    pub date: String,
 }
 
 /// A plan's mapping onto the fleet's shared project identity
@@ -338,6 +355,10 @@ pub struct Adr {
     pub ticket: String,
     /// Discussion summary.
     pub discussion_summary: String,
+    /// Further `###` subsections of Source Material, after Discussion Summary,
+    /// kept verbatim from the first such heading to the end of the section.
+    /// `None` when Source Material holds only the two required subsections.
+    pub additional_source_material: Option<String>,
     /// Context.
     pub context: String,
     /// Constraints.

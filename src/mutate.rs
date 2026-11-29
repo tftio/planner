@@ -5,8 +5,9 @@ use std::path::Path;
 
 use thiserror::Error;
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
 use crate::markdown::{ParseError, RenderError, parse_markdown, render_markdown};
+use crate::model::FormatVersion;
 use crate::state::{MutationRequest, StateError, apply_mutation};
 use crate::validate::validate_markdown;
 
@@ -34,6 +35,10 @@ pub enum MutationError {
         /// Stable validation diagnostics.
         diagnostics: Vec<Diagnostic>,
     },
+    /// Formatting is defined only for Planning Document Format v2, whose
+    /// completeness rules guarantee a rewrite drops nothing.
+    #[error("planner fmt formats Planning Document Format v2 documents only")]
+    FormatUnsupported,
 }
 
 /// Fully rendered, validated mutation ready for preview or compare-before-write.
@@ -107,6 +112,47 @@ pub fn prepare_markdown_mutation(
         original: source.to_owned(),
         replacement,
         summary: outcome.summary().to_owned(),
+    })
+}
+
+/// Regenerate a v2 plan in canonical form: the generated Task Details view,
+/// section order, and YAML layout, with no change to its content.
+///
+/// A source whose only errors are stale Task Details is accepted, since those
+/// are what formatting repairs. Any other error is returned, because the
+/// rewrite could otherwise drop content the model does not hold.
+///
+/// # Errors
+///
+/// Returns a typed parse, validation, or rendering failure, or
+/// [`MutationError::FormatUnsupported`] for a v1 document.
+pub fn prepare_markdown_format(source: &str) -> Result<PreparedMutation, MutationError> {
+    let plan = parse_markdown(source)?;
+    if plan.metadata.format_version != FormatVersion::V2 {
+        return Err(MutationError::FormatUnsupported);
+    }
+    let diagnostics: Vec<Diagnostic> = validate_markdown(source)?
+        .diagnostics
+        .into_iter()
+        .filter(|diagnostic| {
+            diagnostic.severity == DiagnosticSeverity::Error
+                && diagnostic.code != DiagnosticCode::StaleTaskDetails
+        })
+        .collect();
+    if !diagnostics.is_empty() {
+        return Err(MutationError::InvalidSource { diagnostics });
+    }
+    let replacement = render_markdown(&plan)?;
+    validate_replacement(&replacement)?;
+    let summary = if replacement == source {
+        "already canonical"
+    } else {
+        "formatted"
+    };
+    Ok(PreparedMutation {
+        original: source.to_owned(),
+        replacement,
+        summary: summary.to_owned(),
     })
 }
 

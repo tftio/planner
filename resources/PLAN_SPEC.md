@@ -444,6 +444,9 @@ execution:
   requires_plan_updates_during_execution: true
   task_graph_status: draft             # draft | ready | executing | complete
 project: null                          # optional; { slug, remote } — see below
+agent_generated: true                  # optional; the three agent_ keys travel together
+agent_model: model-identifier
+agent_date: 2026-09-10
 ```
 
 Frontmatter rules (enforced):
@@ -463,7 +466,12 @@ Frontmatter rules (enforced):
   `source.type` is one of `asana`, `github`, `gitlab`, `linear`, `manual`, `other`;
   `bug.severity` is one of `unknown`, `low`, `medium`, `high`, `critical`;
   `execution.task_graph_status` is one of `draft`, `ready`, `executing`, `complete`.
-- No other key is required. Unknown keys other than `mode` are not rejected.
+- No other key is required. A key this section does not name is invalid, at the top level
+  and inside `source`, `bug`, `execution` and `project`, because a rewrite would drop it.
+- `agent_generated`, `agent_model` and `agent_date` are optional and travel together: a
+  plan declares all three or none. `agent_generated` is a boolean, `agent_model` a
+  non-empty string, and `agent_date` matches `YYYY-MM-DD`. They mark a plan whose prose an
+  agent drafted; the validator records the marker and does not judge it.
 - **`project`, when present, maps the plan onto the fleet's shared project identity.**
   It is a mapping `{ slug, remote }`. `slug` is required and must match the fleet
   project-slug grammar (`^[a-z0-9][a-z0-9-]*$`, at most 64 bytes) that
@@ -484,7 +492,8 @@ Required in this order:
 
 1. `# ADR: ...` (H1; the title after the colon may vary)
 2. `## Problem Statement` — understandable to an agent with no prior conversation context.
-3. `## Source Material` — with `### Ticket` and `### Discussion Summary` subsections.
+3. `## Source Material` — opening with `### Ticket` and then `### Discussion Summary`;
+   further `###` subsections may follow them.
 4. `## Context` — existing behavior, expected behavior, observed failure, repro.
 5. `## Constraints`
 6. `## Non-Goals`
@@ -609,6 +618,38 @@ A `# Task Details` section follows the graph, with one `## <id> — <title>` sub
 task. A validator enforces a bijection: every task in the YAML graph has a matching
 detail subsection, and every detail subsection matches a task in the graph. Unchanged
 from v1.
+
+In v2 each subsection is a view generated from the task's graph entry, in this order: a
+`Status:` line, a `Depends on:` line, then `### Description`, `### Work Items`,
+`### Invariants`, `### Acceptance Checks` and `### Completion Evidence`. The graph is the
+record; the view is regenerated on every write, and `planner fmt` regenerates it on
+request. A hand edit to the view is therefore an error rather than a change: the next
+write would replace it.
+
+## Completeness (v2)
+
+Every write renders a v2 document from its model, so a v2 document may hold only what the
+model records. Content the model has no place for would be dropped by the next write
+without notice; these rules reject it when the document is validated, before any write.
+
+Completeness rules (enforced):
+
+- Every `#` and `##` heading is one this specification defines for v2, spelled as shown
+  apart from letter case, and appears once. `## Operator Guidance Log` and
+  `## Decision Log` may stand under any `#` heading except `# Execution Protocol`.
+- Text before `# ADR:`, directly under `# ADR:`, `# Task Details` or `## Source Material`,
+  or under `# Task Graph` outside its markers, is invalid.
+- A full-line YAML comment in the frontmatter or the task graph is invalid. A comment
+  after a value on the same line is not detected.
+- A task, hidden criterion or evidence record that declares a key this specification does
+  not define is invalid, as is a task-graph key other than `tasks`.
+- A `## <id>` subsection of `# Task Details` holds only the lines and `###` subsections the
+  view defines.
+- The text of each `## <id>` subsection equals the view generated from the task's graph
+  entry.
+
+v1 documents keep v1's tolerance: they are not checked against these rules, and a write
+can still drop content their model does not record.
 
 ## Execution Protocol contract (v2)
 

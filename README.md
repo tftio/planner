@@ -63,6 +63,7 @@ planner task start docs/plans/example.md T001
 planner task complete docs/plans/example.md T001 --evidence "mise run ci passed"
 planner guidance add docs/plans/example.md --file guidance.md
 planner decision add docs/plans/example.md --stdin
+planner fmt docs/plans/example.md --dry-run
 
 planner doctor --format json
 planner completions zsh
@@ -72,6 +73,12 @@ planner version --format json
 Every mutation supports `--dry-run`, `--format human|json`, and an optional deterministic
 `--date YYYY-MM-DD`. Human dry runs emit a unified diff; JSON reports carry the exact
 same diff. Without `--date`, planner records the current local date.
+
+Every write renders the plan from its model. For a v2 plan, validation rejects anything
+the model cannot hold — unknown frontmatter or task keys, YAML comment lines, headings or
+text outside the defined sections, and hand edits to the generated Task Details view — so
+a write never drops content. `planner fmt` regenerates a v2 plan in canonical form; it
+repairs stale Task Details and refuses a plan with any other error.
 
 ## Consumers
 

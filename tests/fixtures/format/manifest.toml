@@ -13,7 +13,7 @@
 # A `rule` names one statement the Planning Document Format v2 section of
 # PLAN_SPEC.md makes. `spec_quote` must occur verbatim in that section; `covers`
 # lists the enforced statements the rule accounts for, and every statement in the
-# spec's five enforced lists is claimed by exactly one rule.
+# spec's six enforced lists is claimed by exactly one rule.
 #
 # `diagnostic` pins the message each validator emits, so the table records which
 # rule fired in each implementation and not merely that something did. The two
@@ -37,11 +37,13 @@ why = "The v2 document every v2 case is one edit away from."
 
 [[case]]
 id = "v2-frontmatter-unknown-key"
+rule = "v2-frontmatter-unknown-keys-rejected"
 baseline = "2026-09-10-format-v2-baseline.md"
-expect = "valid"
+expect = "invalid"
 find = "status: approved\n"
-replace = "status: approved\nextra_note: tolerated by v2\n"
-why = "An unknown key that is not `mode` is tolerated."
+replace = "status: approved\nextra_note: dropped by a rewrite\n"
+why = "An unknown key is rejected: the model has no place for it, so the next write would drop it."
+diagnostic.planner = "frontmatter declares 'extra_note', which Planning Document Format v2 does not define; a rewrite would drop it"
 
 [[case]]
 id = "v2-verdict-recorded"
@@ -224,14 +226,55 @@ diagnostic.planner = "invalid source type: jira"
 diagnostic.check_plan = "frontmatter source.type must be one of ['asana', 'github', 'gitlab', 'linear', 'manual', 'other']"
 
 [[rule]]
-id = "v2-frontmatter-unknown-keys-tolerated"
-spec_quote = "- No other key is required. Unknown keys other than `mode` are not rejected."
-passing = "v2-frontmatter-unknown-key"
-covers = ["- No other key is required. Unknown keys other than `mode` are not rejected."]
+id = "v2-frontmatter-unknown-keys-rejected"
+spec_quote = "- No other key is required. A key this section does not name is invalid, at the top level"
+passing = "v2-baseline"
+covers = ["- No other key is required. A key this section does not name is invalid, at the top level"]
+
+[[case]]
+id = "v2-frontmatter-nested-unknown-key"
+rule = "v2-frontmatter-unknown-keys-rejected"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "  severity: low\n"
+replace = "  severity: low\n  priority: p2\n"
+diagnostic.planner = "frontmatter bug declares 'priority', which Planning Document Format v2 does not define; a rewrite would drop it"
+
+[[rule]]
+id = "v2-frontmatter-agent-marker"
+spec_quote = "- `agent_generated`, `agent_model` and `agent_date` are optional and travel together: a"
+passing = "v2-frontmatter-agent-marker-present"
+covers = ["- `agent_generated`, `agent_model` and `agent_date` are optional and travel together: a"]
+
+[[case]]
+id = "v2-frontmatter-agent-marker-present"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "valid"
+find = "  task_graph_status: ready\n"
+replace = "  task_graph_status: ready\nagent_generated: true\nagent_model: claude-opus-5-5\nagent_date: 2026-09-10\n"
+why = "All three agent keys, well formed."
+
+[[case]]
+id = "v2-frontmatter-agent-marker-partial"
+rule = "v2-frontmatter-agent-marker"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "  task_graph_status: ready\n"
+replace = "  task_graph_status: ready\nagent_generated: true\n"
+diagnostic.planner = "frontmatter agent_generated, agent_model and agent_date travel together: declare all three or none"
+
+[[case]]
+id = "v2-frontmatter-agent-date-malformed"
+rule = "v2-frontmatter-agent-marker"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "  task_graph_status: ready\n"
+replace = "  task_graph_status: ready\nagent_generated: true\nagent_model: claude-opus-5-5\nagent_date: last week\n"
+diagnostic.planner = "frontmatter agent_date must be a YYYY-MM-DD date"
 
 [[case]]
 id = "v2-frontmatter-unknown-key-is-mode"
-rule = "v2-frontmatter-unknown-keys-tolerated"
+rule = "v2-frontmatter-unknown-keys-rejected"
 baseline = "2026-09-10-format-v2-baseline.md"
 expect = "invalid"
 find = "status: approved\n"
@@ -282,7 +325,7 @@ passing = "v2-baseline"
 covers = [
   "1. `# ADR: ...` (H1; the title after the colon may vary)",
   "2. `## Problem Statement` — understandable to an agent with no prior conversation context.",
-  "3. `## Source Material` — with `### Ticket` and `### Discussion Summary` subsections.",
+  "3. `## Source Material` — opening with `### Ticket` and then `### Discussion Summary`;",
   "4. `## Context` — existing behavior, expected behavior, observed failure, repro.",
   "5. `## Constraints`",
   "6. `## Non-Goals`",
@@ -290,6 +333,23 @@ covers = [
   "8. `## Alternatives Considered`",
   "9. `## Consequences`",
 ]
+
+[[case]]
+id = "v2-source-material-further-subsection"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "valid"
+find = "## Context\n"
+replace = "### Repository evidence\n\nFiles read while authoring.\n\n## Context\n"
+why = "Source Material may carry further subsections after Discussion Summary."
+
+[[case]]
+id = "v2-source-material-subsection-first"
+rule = "v2-adr-block-required"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "## Source Material\n\n### Ticket\n"
+replace = "## Source Material\n\n### Background\n\nEarlier notes.\n\n### Ticket\n"
+diagnostic.planner = "'Background': Source Material must open with '### Ticket' and then '### Discussion Summary'"
 
 [[case]]
 id = "v2-adr-section-absent"
@@ -843,3 +903,116 @@ reason = "A statement of scope rather than a rule; it has no violating document.
 [[unfixtured]]
 statement = "- Read the full plan and verify a task's dependencies are `done` before starting it."
 reason = "The Execution Protocol contract's six bullets constrain the prose a plan carries, and neither validator reads that prose; only the section's presence is enforced, by v2-execution-protocol-required."
+
+# --- Completeness (v2) ---------------------------------------------------------
+#
+# A v2 write renders the document from its model, so content the model cannot
+# hold is rejected at validation rather than dropped by the next write.
+
+[[rule]]
+id = "v2-completeness-headings"
+spec_quote = "- Every `#` and `##` heading is one this specification defines for v2, spelled as shown"
+passing = "v2-baseline"
+covers = ["- Every `#` and `##` heading is one this specification defines for v2, spelled as shown"]
+
+[[case]]
+id = "v2-completeness-unknown-heading"
+rule = "v2-completeness-headings"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "## Consequences\n"
+replace = "## Appendix\n\nExtra notes.\n\n## Consequences\n"
+diagnostic.planner = "heading '## Appendix' is not a section Planning Document Format v2 defines here"
+
+[[case]]
+id = "v2-completeness-duplicate-heading"
+rule = "v2-completeness-headings"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "## Non-Goals\n"
+replace = "## Constraints\n\nA second copy.\n\n## Non-Goals\n"
+diagnostic.planner = "heading 'Constraints' appears more than once"
+
+[[case]]
+id = "v2-completeness-log-in-protocol"
+rule = "v2-completeness-headings"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "Agents executing this plan must:\n"
+replace = "Agents executing this plan must:\n\n## Decision Log\n\nMisplaced.\n\n"
+diagnostic.planner = "'## Decision Log' must not appear inside '# Execution Protocol'"
+
+[[rule]]
+id = "v2-completeness-stray-text"
+spec_quote = "- Text before `# ADR:`, directly under `# ADR:`, `# Task Details` or `## Source Material`,"
+passing = "v2-baseline"
+covers = ["- Text before `# ADR:`, directly under `# ADR:`, `# Task Details` or `## Source Material`,"]
+
+[[case]]
+id = "v2-completeness-text-beside-graph"
+rule = "v2-completeness-stray-text"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "<!-- TASK_GRAPH:END -->\n"
+replace = "<!-- TASK_GRAPH:END -->\n\nA note about the graph.\n"
+diagnostic.planner = "text directly under '# Task Graph' is not part of any section"
+
+[[rule]]
+id = "v2-completeness-yaml-comment"
+spec_quote = "- A full-line YAML comment in the frontmatter or the task graph is invalid. A comment"
+passing = "v2-baseline"
+covers = ["- A full-line YAML comment in the frontmatter or the task graph is invalid. A comment"]
+
+[[case]]
+id = "v2-completeness-frontmatter-comment"
+rule = "v2-completeness-yaml-comment"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "owner: test\nsource:"
+replace = "owner: test\n# reviewed by the operator\nsource:"
+diagnostic.planner = "frontmatter line 8 is a YAML comment, which a rewrite would drop"
+
+[[rule]]
+id = "v2-completeness-task-keys"
+spec_quote = "- A task, hidden criterion or evidence record that declares a key this specification does"
+passing = "v2-baseline"
+covers = ["- A task, hidden criterion or evidence record that declares a key this specification does"]
+
+[[case]]
+id = "v2-completeness-task-unknown-key"
+rule = "v2-completeness-task-keys"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "    completion_evidence: null\n  - id: T002\n"
+replace = "    notes: keep this\n    completion_evidence: null\n  - id: T002\n"
+diagnostic.planner = "task T001 declares 'notes', which Planning Document Format v2 does not define; a rewrite would drop it"
+
+[[rule]]
+id = "v2-completeness-details-shape"
+spec_quote = "- A `## <id>` subsection of `# Task Details` holds only the lines and `###` subsections the"
+passing = "v2-baseline"
+covers = ["- A `## <id>` subsection of `# Task Details` holds only the lines and `###` subsections the"]
+
+[[case]]
+id = "v2-completeness-details-unknown-subsection"
+rule = "v2-completeness-details-shape"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "### Completion Evidence\n\nPending.\n\n## T002"
+replace = "### Notes\n\nA hand note.\n\n### Completion Evidence\n\nPending.\n\n## T002"
+diagnostic.planner = "'Notes': Task Details holds no such subsection; a rewrite would drop it"
+
+[[rule]]
+id = "v2-completeness-details-generated"
+spec_quote = "- The text of each `## <id>` subsection equals the view generated from the task's graph"
+passing = "v2-baseline"
+covers = ["- The text of each `## <id>` subsection equals the view generated from the task's graph"]
+
+[[case]]
+id = "v2-completeness-details-hand-edited"
+rule = "v2-completeness-details-generated"
+baseline = "2026-09-10-format-v2-baseline.md"
+expect = "invalid"
+find = "\nParse representative v2 input.\n\n### Work Items"
+replace = "\nParse representative v2 input, by hand.\n\n### Work Items"
+diagnostic.planner = "Task Details for T001 differs from its task graph entry; run `planner fmt` to regenerate it"
