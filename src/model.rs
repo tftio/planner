@@ -614,7 +614,20 @@ impl From<&OperatorPlan> for WorkerPlan {
 
 #[cfg(test)]
 mod tests {
-    use super::{IdentifierError, PlanId, TaskId};
+    use super::{IdentifierError, PlanId, TaskId, derived_blocks};
+
+    #[test]
+    fn downstream_derivation_ignores_dependencies_outside_the_task_set()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let task = TaskId::parse("T001")?;
+        let dependencies = [TaskId::parse("T999")?];
+        let downstream = derived_blocks(std::iter::once((&task, dependencies.as_slice())));
+        assert_eq!(
+            downstream,
+            std::collections::BTreeMap::from([(task, vec![])])
+        );
+        Ok(())
+    }
 
     #[test]
     fn identifiers_enforce_domain_shapes() {

@@ -153,8 +153,10 @@ description = "Verify the crate package"
 run = "cargo package --locked --allow-dirty"
 
 [tasks."check:coverage"]
-description = "Require complete line coverage"
-run = "cargo llvm-cov nextest --locked --all-features --fail-under-lines 100"
+description = "Require zero uncovered source lines"
+# LLVM's aggregate and per-source-line reports can disagree. Fail on an
+# uncovered source line; keep the aggregate percentage in the report.
+run = "cargo llvm-cov nextest --locked --all-features --fail-uncovered-lines 0"
 
 [tasks."fix:fmt"]
 description = "Format Rust code"
