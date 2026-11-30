@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.1](https://github.com/tftio/planner/compare/v0.6.0...v0.6.1) - 2026-11-30
+
+### Fixed
+
+- enforce plan headings and repair the CI gate ([#20](https://github.com/tftio/planner/pull/20))
+
+### Other
+
+- *(deps)* update rust crate toml to v1 ([#17](https://github.com/tftio/planner/pull/17))
+- *(deps)* lock file maintenance ([#18](https://github.com/tftio/planner/pull/18))
+- *(deps)* update rust crate clap to 4.6.10 ([#15](https://github.com/tftio/planner/pull/15))
+
 ## [0.6.0](https://github.com/tftio/planner/compare/v0.5.5...v0.6.0) - 2026-11-29
 
 ### Added
