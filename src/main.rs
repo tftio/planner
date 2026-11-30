@@ -390,20 +390,7 @@ fn show_version(format: OutputFormat) -> anyhow::Result<ExitCode> {
 fn initialize(path: &Path, project: Option<&str>) -> anyhow::Result<ExitCode> {
     let contents = match project {
         None => tftio_planner::resources::PLAN_TEMPLATE.to_owned(),
-        Some(slug) => {
-            let slug = tftio_lib::project::Slug::new(slug)?;
-            let filled = format!("project:\n  slug: {slug}\n  remote: null\n");
-            let (replaced, count) = replace_once(
-                tftio_planner::resources::PLAN_TEMPLATE,
-                "project: null\n",
-                &filled,
-            );
-            anyhow::ensure!(
-                count == 1,
-                "embedded template does not carry exactly one 'project: null' key to fill"
-            );
-            replaced
-        }
+        Some(slug) => fill_template_project(tftio_planner::resources::PLAN_TEMPLATE, slug)?,
     };
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -411,6 +398,17 @@ fn initialize(path: &Path, project: Option<&str>) -> anyhow::Result<ExitCode> {
         .open(path)?;
     file.write_all(contents.as_bytes())?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn fill_template_project(template: &str, slug: &str) -> anyhow::Result<String> {
+    let slug = tftio_lib::project::Slug::new(slug)?;
+    let filled = format!("project:\n  slug: {slug}\n  remote: null\n");
+    let (replaced, count) = replace_once(template, "project: null\n", &filled);
+    anyhow::ensure!(
+        count == 1,
+        "embedded template does not carry exactly one 'project: null' key to fill"
+    );
+    Ok(replaced)
 }
 
 /// Replace the first occurrence of `find` in `source` with `replacement`,
@@ -696,4 +694,21 @@ fn diagnostic_json(diagnostic: &Diagnostic) -> Value {
         "message": diagnostic.message,
         "location": location,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_template_project;
+
+    #[test]
+    fn project_filling_refuses_a_missing_or_duplicated_template_key()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for template in ["title: example\n", "project: null\nproject: null\n"] {
+            let error = fill_template_project(template, "planner")
+                .err()
+                .ok_or("expected an invalid embedded template error")?;
+            assert!(error.to_string().contains("exactly one 'project: null'"));
+        }
+        Ok(())
+    }
 }

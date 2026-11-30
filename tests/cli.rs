@@ -125,14 +125,14 @@ fn project_and_resource_commands_emit_content() -> Result<(), Box<dyn std::error
 
     for arguments in [["spec", "show"], ["template", "show"]] {
         let mut command = Command::cargo_bin("planner")?;
-        assert!(
-            !command
+        assert_ne!(
+            command
                 .args(arguments)
                 .assert()
                 .success()
                 .get_output()
-                .stdout
-                .is_empty()
+                .stdout,
+            [] as [u8; 0]
         );
     }
     Ok(())

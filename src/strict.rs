@@ -313,10 +313,8 @@ impl<'a, 'd> Structure<'a, 'd> {
                 "text before the '# ADR:' heading is not part of any section".to_owned(),
             );
         }
-        for index in 0..self.headings.len() {
-            if let Some(heading) = self.headings.get(index).cloned() {
-                self.visit(index, &heading);
-            }
+        for (index, heading) in self.headings.clone().into_iter().enumerate() {
+            self.visit(index, &heading);
         }
     }
 
@@ -408,15 +406,13 @@ impl<'a, 'd> Structure<'a, 'd> {
         let name = heading.text.to_lowercase();
         self.second = match self.top {
             Some(Top::Protocol) => {
-                if ADR_SECTIONS.contains(&name.as_str()) || LOG_SECTIONS.contains(&name.as_str()) {
-                    structure(
-                        self.diagnostics,
-                        format!(
-                            "'## {}' must not appear inside '# Execution Protocol'",
-                            heading.text
-                        ),
-                    );
-                }
+                structure(
+                    self.diagnostics,
+                    format!(
+                        "'## {}' must not appear inside '# Execution Protocol'",
+                        heading.text
+                    ),
+                );
                 Some(Second::Prose)
             }
             top => self.classify_second(top, &name, heading),
@@ -584,14 +580,37 @@ mod tests {
 
     #[test]
     fn the_baseline_is_complete() -> Result<(), Box<dyn std::error::Error>> {
-        assert!(messages(BASELINE)?.is_empty());
+        assert_eq!(messages(BASELINE)?, [] as [std::string::String; 0]);
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_yaml_is_left_to_the_syntax_validator() -> Result<(), Box<dyn std::error::Error>> {
+        let plan = parse_markdown(BASELINE)?;
+        let source = BASELINE.replacen("plan_format_version: 2", "plan_format_version: [", 1);
+        assert_eq!(completeness_diagnostics(&source, &plan), []);
+        let source = BASELINE.replacen("tasks:", "tasks: [", 1);
+        assert_eq!(completeness_diagnostics(&source, &plan), []);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_protocol_subsection_is_reported() -> Result<(), Box<dyn std::error::Error>> {
+        let source = format!("{BASELINE}\n## Unrecognized subsection\n\nextra text\n");
+        assert_eq!(
+            messages(&source)?,
+            ["'## Unrecognized subsection' must not appear inside '# Execution Protocol'"]
+        );
         Ok(())
     }
 
     #[test]
     fn a_source_without_regions_has_nothing_to_check() -> Result<(), Box<dyn std::error::Error>> {
         let plan = parse_markdown(BASELINE)?;
-        assert!(completeness_diagnostics("", &plan).is_empty());
+        assert_eq!(
+            completeness_diagnostics("", &plan),
+            [] as [crate::diagnostic::Diagnostic; 0]
+        );
         Ok(())
     }
 
@@ -599,7 +618,7 @@ mod tests {
     fn non_mapping_values_have_no_keys() {
         let mut diagnostics = Vec::new();
         unknown_keys(&Value::Null, &[], "nothing", &mut diagnostics);
-        assert!(diagnostics.is_empty());
+        assert_eq!(diagnostics, [] as [crate::diagnostic::Diagnostic; 0]);
         assert!(entry(&Value::Null, "id").is_none());
     }
 

@@ -19,6 +19,35 @@ const V2: &str = include_str!("fixtures/valid-v2.md");
 const V2_EXAMPLE: &str = include_str!("../resources/examples/2026-08-04-cache-session-lookups.md");
 const V1: &str = include_str!("fixtures/valid-single.md");
 
+#[test]
+fn v2_rejects_level_two_headings_inside_the_execution_protocol()
+-> Result<(), Box<dyn std::error::Error>> {
+    for heading in [
+        "Unrecognized subsection",
+        "Decision Log",
+        "Constraints",
+        "T001",
+    ] {
+        let source = format!("{V2}\n## {heading}\n\nAdditional text.\n");
+        let result = validate_markdown(&source)?;
+        assert!(!result.is_valid());
+        assert!(result.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::InvalidDocumentStructure
+                && diagnostic.message
+                    == format!("'## {heading}' must not appear inside '# Execution Protocol'")
+        }));
+    }
+    Ok(())
+}
+
+#[test]
+fn v1_keeps_accepting_unmodeled_execution_protocol_headings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = format!("{V1}\n# Execution Protocol\n\n## Unrecognized subsection\n\nText.\n");
+    assert!(validate_markdown(&source)?.is_valid());
+    Ok(())
+}
+
 fn error_message(source: &str) -> String {
     parse_markdown(source).err().map_or_else(
         || "parsed successfully".to_owned(),

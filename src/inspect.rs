@@ -399,6 +399,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn optional_metadata_is_not_inserted_into_non_object_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut metadata = Value::Null;
+        insert_mode(
+            &mut metadata,
+            FormatVersion::V1 {
+                mode: PlanMode::Single,
+            },
+        );
+        insert_project(
+            &mut metadata,
+            Some(&crate::model::ProjectIdentity {
+                slug: tftio_lib::project::Slug::new("planner")?,
+                remote: None,
+            }),
+        );
+        assert_eq!(metadata, Value::Null);
+        Ok(())
+    }
+
+    #[test]
     fn diagnostic_enum_names_cover_every_domain_variant() {
         assert_eq!(
             [
