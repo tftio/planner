@@ -551,7 +551,7 @@ fn format_path(path: &Path, dry_run: bool, format: OutputFormat) -> anyhow::Resu
 }
 
 fn current_local_date() -> String {
-    jiff::Zoned::now().date().to_string()
+    jiff::ZonedDateTime::now().date().to_string()
 }
 
 fn render_change_report(
