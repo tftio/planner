@@ -260,6 +260,30 @@ fn inspect_json_carries_project_only_for_the_v2_plan_that_declares_one()
 }
 
 #[test]
+fn mutation_without_a_date_uses_the_current_local_date() -> Result<(), Box<dyn std::error::Error>> {
+    let path = mutation_fixture("local-date")?;
+    let before = jiff::ZonedDateTime::now().date().to_string();
+    Command::cargo_bin("planner")?
+        .args(["plan", "approve"])
+        .arg(&path)
+        .assert()
+        .success();
+    let after = jiff::ZonedDateTime::now().date().to_string();
+    let plan = tftio_planner::parse_markdown(&std::fs::read_to_string(&path)?)?;
+    assert_eq!(
+        plan.metadata.status,
+        tftio_planner::model::PlanStatus::Approved
+    );
+    assert!(
+        plan.metadata.updated_at == before || plan.metadata.updated_at == after,
+        "mutation date {} is neither {before} nor {after}",
+        plan.metadata.updated_at
+    );
+    std::fs::remove_dir_all(path.parent().ok_or("mutation path has no parent")?)?;
+    Ok(())
+}
+
+#[test]
 fn lifecycle_commands_apply_atomic_synchronized_changes() -> Result<(), Box<dyn std::error::Error>>
 {
     let path = mutation_fixture("lifecycle")?;
