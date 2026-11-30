@@ -1,6 +1,6 @@
 [package]
 name = "tftio-planner"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
@@ -65,7 +65,7 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive", "env"] }
-jiff = "0.2.46"
+jiff = "1.0.3"
 clap_complete = "4.6.12"
 tftio-lib = "0.4.3"
 serde-saphyr = { version = "~2.2.0", default-features = false, features = ["serialize", "deserialize"] }
@@ -75,4 +75,4 @@ assert_cmd = "2.2.2"
 proptest = "1.12.0"
 # Reads tests/fixtures/format/manifest.toml, the cross-validator fixture
 # contract that any planner consumer can run against its pinned build.
-toml = "0.9.12"
+toml = "1.2.3"
