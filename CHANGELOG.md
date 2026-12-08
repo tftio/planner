@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.4](https://github.com/tftio/planner/compare/v0.6.3...v0.6.4) - 2026-12-08
+
+### Other
+
+- *(deps)* update cargo dependencies (non-major) ([#26](https://github.com/tftio/planner/pull/26))
+
 ## [0.6.3](https://github.com/tftio/planner/compare/v0.6.2...v0.6.3) - 2026-12-08
 
 ### Other
