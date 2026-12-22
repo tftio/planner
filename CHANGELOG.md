@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.5](https://github.com/tftio/planner/compare/v0.6.4...v0.6.5) - 2026-12-22
+
+### Other
+
+- *(deps)* update rust crate serde to 1.0.230 ([#36](https://github.com/tftio/planner/pull/36))
+- *(deps)* update rust crate jiff to 1.1.1 ([#31](https://github.com/tftio/planner/pull/31))
+
 ## [0.6.4](https://github.com/tftio/planner/compare/v0.6.3...v0.6.4) - 2026-12-08
 
 ### Other
