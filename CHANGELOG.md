@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.5](https://github.com/tftio/planner/compare/v0.6.4...v0.6.5) - 2026-12-28
+
+### Other
+
+- *(deps)* lock file maintenance ([#39](https://github.com/tftio/planner/pull/39))
+- *(deps)* update rust crate thiserror to 2.0.27 ([#37](https://github.com/tftio/planner/pull/37))
+- *(deps)* update rust crate serde to 1.0.230 ([#36](https://github.com/tftio/planner/pull/36))
+- *(deps)* update rust crate jiff to 1.1.1 ([#31](https://github.com/tftio/planner/pull/31))
+
 ## [0.6.4](https://github.com/tftio/planner/compare/v0.6.3...v0.6.4) - 2026-12-08
 
 ### Other
